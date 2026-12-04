@@ -146,12 +146,13 @@ public:
      * \param bodyIndex Index of the perturbing body (in getPerturbingBodyNames)
      * \return Partial derivative of the light-time correction due to the given body with respect to link-end time
      */
-    double calculateSingleBodyLightTimeCorrectionPartialDerivativeWrtLinkEndTime( const Eigen::Vector6d& transmitterState,
-                                                                                  const Eigen::Vector6d& receiverState,
-                                                                                  const double transmissionTime,
-                                                                                  const double receptionTime,
-                                                                                  const LinkEndType linkEndAtWhichPartialIsEvaluated,
-                                                                                  const unsigned int bodyIndex );
+    virtual double calculateSingleBodyLightTimeCorrectionPartialDerivativeWrtLinkEndTime(
+            const Eigen::Vector6d& transmitterState,
+            const Eigen::Vector6d& receiverState,
+            const double transmissionTime,
+            const double receptionTime,
+            const LinkEndType linkEndAtWhichPartialIsEvaluated,
+            const unsigned int bodyIndex );
 
     //! Function to compute the partial derivative of the light-time correction w.r.t. link end position
     /*!
@@ -182,7 +183,7 @@ public:
      * \param bodyIndex Index of the perturbing body (in getPerturbingBodyNames)
      * \return Light-time correction due to the given body w.r.t. link end position
      */
-    Eigen::Matrix< double, 3, 1 > calculateSingleBodyLightTimeCorrectionPartialDerivativeWrtLinkEndPosition(
+    virtual Eigen::Matrix< double, 3, 1 > calculateSingleBodyLightTimeCorrectionPartialDerivativeWrtLinkEndPosition(
             const Eigen::Vector6d& transmitterState,
             const Eigen::Vector6d& receiverState,
             const double transmissionTime,
@@ -259,14 +260,51 @@ public:
         return computeMassiveBodyAtClosestApproach_;
     }
 
-private:
+protected:
     //! Function to compute the epoch at which the state of a perturbing body is evaluated
     double getPerturbingBodyEvaluationTime( const unsigned int bodyIndex,
                                             const Eigen::Vector3d& transmitterPosition,
                                             const Eigen::Vector3d& receiverPosition,
                                             const double transmissionTime,
-                                            const double receptionTime );
+                                            const double receptionTime ) const;
 
+    FirstOrderLightTimeCorrectionCalculator(
+            const LightTimeCorrectionType lightTimeCorrectionType,
+            const std::vector< std::function< Eigen::Vector6d( const double ) > >& perturbingBodyStateFunctions,
+            const std::vector< std::function< double( ) > >& perturbingBodyGravitationalParameterFunctions,
+            const std::vector< std::string > perturbingBodyNames,
+            const std::string transmittingBody,
+            const std::string receivingBody,
+            const std::function< double( ) >& ppnParameterGammaFunction = []( ) { return 1.0; },
+            const bool useBending = false,
+            const bool computeMassiveBodyAtClosestApproach = false ):
+        LightTimeCorrection( lightTimeCorrectionType ), perturbingBodyStateFunctions_( perturbingBodyStateFunctions ),
+        perturbingBodyGravitationalParameterFunctions_( perturbingBodyGravitationalParameterFunctions ),
+        perturbingBodyNames_( perturbingBodyNames ), ppnParameterGammaFunction_( ppnParameterGammaFunction ), useBending_( useBending ),
+        computeMassiveBodyAtClosestApproach_( computeMassiveBodyAtClosestApproach )
+    {
+        currentTotalLightTimeCorrection_ = 0.0;
+        currentLighTimeCorrectionComponents_.resize( perturbingBodyNames_.size( ) );
+
+        // Check if perturbing body is transmitting/receiving body, and set evaluation time settings accordingly
+        for( unsigned int i = 0; i < perturbingBodyNames.size( ); i++ )
+        {
+            if( perturbingBodyNames.at( i ) == transmittingBody )
+            {
+                lightTimeEvaluationContribution_.push_back( 0.0 );
+            }
+            else if( perturbingBodyNames.at( i ) == receivingBody )
+            {
+                lightTimeEvaluationContribution_.push_back( 1.0 );
+            }
+            else
+            {
+                lightTimeEvaluationContribution_.push_back( 0.5 );
+            }
+        }
+    }
+
+    // private:
     //! Set of function returning the state of the gravitating bodies as a function of time.
     std::vector< std::function< Eigen::Vector6d( const double ) > > perturbingBodyStateFunctions_;
 
@@ -298,6 +336,115 @@ private:
 
     //! Boolean denoting whether the perturbing body states are evaluated at their closest approach to the signal path
     bool computeMassiveBodyAtClosestApproach_;
+};
+
+class OblatenessLightTimeCorrectionCalculator : public FirstOrderLightTimeCorrectionCalculator
+{
+public:
+    //! Constructor, takes and sets gravitating body properties.
+    /*!
+     *  Constructor, takes and sets gravitating body properties.
+     *  \param perturbingBodyStateFunctions Set of function returning the state of the gravitating bodies as a function
+     *  of time.
+     *  \param perturbingBodyGravitationalParameterFunctions Set of functions returning the gravitational parameters of
+     *  the gravitating bodies.
+     *  \param perturbingBodyNames Names of bodies causing light-time correction.
+     *  \param transmittingBody Name of transmitting body
+     *  \param receivingBody Name of receiving body
+     *  \param ppnParameterGammaFunction Function returning the parametric post-Newtonian parameter gamma, a measure
+     *  for the space-time curvature due to a unit rest mass (default 1.0; value from GR)
+     *  \param useBending Boolean flag to determine if light bending should be included.
+     *  \param computeMassiveBodyAtClosestApproach Boolean denoting whether the perturbing body states are evaluated at their
+     *  closest approach to the signal path (instead of the link end or light-time midpoint)
+     */
+    OblatenessLightTimeCorrectionCalculator(
+            const std::vector< std::function< Eigen::Vector6d( const double ) > >& perturbingBodyStateFunctions,
+            const std::vector< std::function< double( ) > >& perturbingBodyGravitationalParameterFunctions,
+            const std::vector< std::string >& perturbingBodyNames,
+            const std::string transmittingBody,
+            const std::string receivingBody,
+            const std::vector< std::function< Eigen::Vector3d( const double ) > >& perturbingBodyPoleVectorFunction,
+            const std::vector< std::function< double( ) > >& perturbingBodySecondDegreeGravityFieldCoefficientFunction,
+            const std::vector< std::function< double( ) > >& perturbingBodyEquatorialRadiusFunction,
+            const std::function< double( ) >& ppnParameterGammaFunction = []( ) { return 1.0; },
+            const bool computeMassiveBodyAtClosestApproach = false ):
+        FirstOrderLightTimeCorrectionCalculator( relativistic_oblateness,
+                                                 perturbingBodyStateFunctions,
+                                                 perturbingBodyGravitationalParameterFunctions,
+                                                 perturbingBodyNames,
+                                                 transmittingBody,
+                                                 receivingBody,
+                                                 ppnParameterGammaFunction,
+                                                 false,
+                                                 computeMassiveBodyAtClosestApproach ),
+        perturbingBodyPoleVectorFunction_( perturbingBodyPoleVectorFunction ),
+        perturbingBodySecondDegreeGravityFieldCoefficientFunction_( perturbingBodySecondDegreeGravityFieldCoefficientFunction ),
+        perturbingBodyEquatorialRadiusFunction_( perturbingBodyEquatorialRadiusFunction )
+    {}
+
+    //! Destructor
+    ~OblatenessLightTimeCorrectionCalculator( ) {}
+
+    //! Function to calculate first-order relativistic light time correction due to set of gravitating point masses.
+    /*!
+     *  Function to calculate first order relativistic light time correction due to set of gravitating point masses,
+     *  according to Eq. (11.17) of 2010 IERS conventions. Calculation are performed by calling ca
+     *  calculateFirstOrderLightTimeCorrectionFromCentralBody function for each gravitating body.
+     *  \param transmitterState State of transmitter at transmission time.
+     *  \param receiverState State of receiver at reception time
+     *  \param transmissionTime Time of signal transmission
+     *  \param receptionTime Time of signal reception
+     *  \return Total light time correction due to gravitating masses defined by perturbingBodyStateFunctions_ and
+     *  perturbingBodyGravitationalParameterFunctions_ member variables.
+     */
+    double calculateLightTimeCorrectionWithMultiLegLinkEndStates(
+            const std::vector< Eigen::Vector6d >& linkEndsStates,
+            const std::vector< double >& linkEndsTimes,
+            const unsigned int currentMultiLegTransmitterIndex,
+            const std::shared_ptr< observation_models::ObservationAncillarySimulationSettings > ancillarySettings ) override;
+
+    //! Partial derivative of a single body's contribution with respect to link-end time, holding both link-end states fixed.
+    /*!
+     * Single-body term of calculateLightTimeCorrectionPartialDerivativeWrtLinkEndTime.
+     * Does not modify the cached nominal light-time correction or its individual components.
+     * \param transmitterState State of transmitter at transmission time
+     * \param receiverState State of receiver at reception time
+     * \param transmissionTime Time of signal transmission
+     * \param receptionTime Time of signal reception
+     * \param linkEndAtWhichPartialIsEvaluated Link end whose time is differentiated
+     * \param bodyIndex Index of the perturbing body (in getPerturbingBodyNames)
+     * \return Partial derivative of the light-time correction due to the given body with respect to link-end time
+     */
+    double calculateSingleBodyLightTimeCorrectionPartialDerivativeWrtLinkEndTime( const Eigen::Vector6d& transmitterState,
+                                                                                  const Eigen::Vector6d& receiverState,
+                                                                                  const double transmissionTime,
+                                                                                  const double receptionTime,
+                                                                                  const LinkEndType linkEndAtWhichPartialIsEvaluated,
+                                                                                  const unsigned int bodyIndex ) override;
+
+    //! Function to compute the partial derivative of a single body's light-time correction w.r.t. link end position
+    /*!
+     * Single-body term of calculateLightTimeCorrectionPartialDerivativeWrtLinkEndPosition.
+     * \param transmitterState State of transmitted at transmission time
+     * \param receiverState State of receiver at reception time
+     * \param transmissionTime Time of signal transmission
+     * \param receptionTime Time of singal reception
+     * \param linkEndAtWhichPartialIsEvaluated Link end at which the position partial is to be taken
+     * \param bodyIndex Index of the perturbing body (in getPerturbingBodyNames)
+     * \return Light-time correction due to the given body w.r.t. link end position
+     */
+    Eigen::Matrix< double, 3, 1 > calculateSingleBodyLightTimeCorrectionPartialDerivativeWrtLinkEndPosition(
+            const Eigen::Vector6d& transmitterState,
+            const Eigen::Vector6d& receiverState,
+            const double transmissionTime,
+            const double receptionTime,
+            const LinkEndType linkEndAtWhichPartialIsEvaluated,
+            const unsigned int bodyIndex ) override;
+
+private:
+    std::vector< std::function< Eigen::Vector3d( const double ) > > perturbingBodyPoleVectorFunction_;
+    std::vector< std::function< double( ) > > perturbingBodySecondDegreeGravityFieldCoefficientFunction_;
+    std::vector< std::function< double( ) > > perturbingBodyEquatorialRadiusFunction_;
 };
 
 }  // namespace observation_models

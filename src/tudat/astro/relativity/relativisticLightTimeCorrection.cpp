@@ -7,6 +7,7 @@
  *    a copy of the license with this file. If not, please or visit:
  *    http://tudat.tudelft.nl/LICENSE.
  */
+#include <Eigen/Core>
 #include <iostream>
 #include <iomanip>
 #include "tudat/astro/basic_astro/physicalConstants.h"
@@ -114,6 +115,42 @@ Eigen::Matrix< double, 1, 3 > calculateFirstOrderCentralBodyLightTimeCorrectionG
                 ( ( receiverDistance + transmitterDistance ) * ( receiverDistance + transmitterDistance ) -
                   linkEndDistance * linkEndDistance );
     }
+}
+
+//! Function to calculate first order relativistic light time correction due to a gravitating point mass.
+double calculateOblatenessLightTimeCorrectionFromCentralBody( const double bodyGravitationalParameter,
+                                                              const double bodyEquatorialRadius,
+                                                              const double bodySecondDegreeGravityFieldCoefficient,
+                                                              const Eigen::Vector3d& transmitterPosition,
+                                                              const Eigen::Vector3d& receiverPosition,
+                                                              const Eigen::Vector3d& centralBodyPosition,
+                                                              const Eigen::Vector3d& centralBodyPoleVector,
+                                                              const double ppnParameterGamma )
+{
+    // Calculate Euclidean geometric distances between transmitter, receiver and gravitating body.
+    const double distanceToReceiver = ( receiverPosition - centralBodyPosition ).norm( );
+    const double distanceToTransmitter = ( transmitterPosition - centralBodyPosition ).norm( );
+    const double linkEuclideanDistance = ( transmitterPosition - receiverPosition ).norm( );
+
+    const double inverseDistanceToReceiver = 1.0 / distanceToReceiver;
+    const double inverseDistanceToTransmitter = 1.0 / distanceToTransmitter;
+
+    // Calculate unit vectors
+    const Eigen::Vector3d receiverPositionUnit = ( receiverPosition - centralBodyPosition ).normalized( );
+    const Eigen::Vector3d transmitterPositionUnit = ( transmitterPosition - centralBodyPosition ).normalized( );
+    const Eigen::Vector3d poleUnitVector = centralBodyPoleVector.normalized( );
+    const double receiverTransmitterDot = receiverPositionUnit.dot( transmitterPositionUnit );
+
+    // Calculate and return light time correction
+    return 0.5 * ( 1.0 + ppnParameterGamma ) * bodyGravitationalParameter * physical_constants::INVERSE_CUBIC_SPEED_OF_LIGHT *
+            bodySecondDegreeGravityFieldCoefficient * std::pow( bodyEquatorialRadius, 2.0 ) /
+            ( distanceToReceiver * distanceToTransmitter ) *
+            ( linkEuclideanDistance / ( 1 + receiverTransmitterDot ) *
+              ( ( 1 - std::pow( poleUnitVector.dot( receiverPositionUnit ), 2.0 ) ) * inverseDistanceToReceiver +
+                ( 1 - std::pow( poleUnitVector.dot( transmitterPositionUnit ), 2.0 ) ) * inverseDistanceToTransmitter -
+                ( inverseDistanceToReceiver + inverseDistanceToTransmitter ) *
+                        std::pow( poleUnitVector.dot( receiverPositionUnit + transmitterPositionUnit ), 2.0 ) /
+                        ( 1 + receiverTransmitterDot ) ) );
 }
 
 }  // namespace relativity

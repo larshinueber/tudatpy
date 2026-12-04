@@ -31,6 +31,7 @@ bool requiresMultiLegIterations( const LightTimeCorrectionType& lightTimeCorrect
         case saastamoinen_tropospheric:
         case vmf3_tropospheric:
         case vmf3o_tropospheric:
+        case relativistic_oblateness:
             requiresMultiLegIterations = false;
             break;
         case tabulated_ionospheric:
@@ -58,6 +59,9 @@ std::string getLightTimeCorrectionName( const LightTimeCorrectionType& lightTime
     {
         case first_order_relativistic:
             name = "first order relativistic";
+            break;
+        case relativistic_oblateness:
+            name = "relativistic oblateness";
             break;
         case tabulated_tropospheric:
             name = "tabulated tropospheric";

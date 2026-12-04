@@ -136,6 +136,52 @@ private:
     bool computeMassiveBodyAtClosestApproach_;
 };
 
+//! Class to defining settings for first-order relativistic light time correction (Shapiro time delay)  due to a
+//! set of point masses
+class OblatenessRelativisticLightTimeCorrectionSettings : public LightTimeCorrectionSettings
+{
+public:
+    //! Constructor
+    /*!
+     * Constructor
+     * \param perturbingBodies List of bodies for which the point masses are used to compute the light-time correction.
+     * \param useBending Boolean flag to determine if light bending should be included, default is true.
+     * \param computeMassiveBodyAtClosestApproach Boolean denoting whether the perturbing body states are evaluated at their
+     * closest approach to the signal path (instead of the link end or light-time midpoint)
+     */
+    OblatenessRelativisticLightTimeCorrectionSettings( const std::vector< std::string >& perturbingBodies,
+                                                       const bool computeMassiveBodyAtClosestApproach = false ):
+        LightTimeCorrectionSettings( relativistic_oblateness ), perturbingBodies_( perturbingBodies ),
+        computeMassiveBodyAtClosestApproach_( computeMassiveBodyAtClosestApproach )
+    {}
+
+    //! Destructor
+    ~OblatenessRelativisticLightTimeCorrectionSettings( ) {}
+
+    //! Function returning the list of bodies for which the point masses are used to compute the light-time correction.
+    /*!
+     *  Function returning the list of bodies for which the point masses are used to compute the light-time correction.
+     *  \return List of bodies for which the point masses are used to compute the light-time correction.
+     */
+    std::vector< std::string > getPerturbingBodies( )
+    {
+        return perturbingBodies_;
+    }
+
+    //! Function returning whether the perturbing body states are evaluated at their closest approach to the signal path
+    bool getComputeMassiveBodyAtClosestApproach( )
+    {
+        return computeMassiveBodyAtClosestApproach_;
+    }
+
+private:
+    //! List of bodies for which the point masses are used to compute the light-time correction.
+    std::vector< std::string > perturbingBodies_;
+
+    //! Boolean denoting whether the perturbing body states are evaluated at their closest approach to the signal path
+    bool computeMassiveBodyAtClosestApproach_;
+};
+
 // Class defining  settings for tabulated tropospheric corrections
 class TabulatedTroposphericCorrectionSettings : public LightTimeCorrectionSettings
 {
@@ -612,6 +658,13 @@ inline std::shared_ptr< LightTimeCorrectionSettings > firstOrderRelativisticLigh
 {
     return std::make_shared< FirstOrderRelativisticLightTimeCorrectionSettings >(
             perturbingBodies, useBending, computeMassiveBodyAtClosestApproach );
+}
+
+inline std::shared_ptr< LightTimeCorrectionSettings > oblatenessRelativisticLightTimeCorrectionSettings(
+        const std::vector< std::string >& perturbingBodies,
+        const bool computeMassiveBodyAtClosestApproach = false )
+{
+    return std::make_shared< OblatenessRelativisticLightTimeCorrectionSettings >( perturbingBodies, computeMassiveBodyAtClosestApproach );
 }
 
 inline std::shared_ptr< LightTimeCorrectionSettings > tabulatedTroposphericCorrectionSettings(

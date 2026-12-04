@@ -23,7 +23,7 @@ double FirstOrderLightTimeCorrectionCalculator::getPerturbingBodyEvaluationTime(
                                                                                  const Eigen::Vector3d& transmitterPosition,
                                                                                  const Eigen::Vector3d& receiverPosition,
                                                                                  const double transmissionTime,
-                                                                                 const double receptionTime )
+                                                                                 const double receptionTime ) const
 {
     double lightTime = receptionTime - transmissionTime;
     if( !computeMassiveBodyAtClosestApproach_ || lightTime == 0.0 )
@@ -213,6 +213,77 @@ FirstOrderLightTimeCorrectionCalculator::calculateSingleBodyLightTimeCorrectionP
                    ppnParameterGammaFunction_( ),
                    useBending_ )
             .transpose( );
+}
+
+//! Function to calculate first order relativistic light time correction due to set of gravitating point masses.
+double OblatenessLightTimeCorrectionCalculator::calculateLightTimeCorrectionWithMultiLegLinkEndStates(
+        const std::vector< Eigen::Vector6d >& linkEndsStates,
+        const std::vector< double >& linkEndsTimes,
+        const unsigned int currentMultiLegTransmitterIndex,
+        const std::shared_ptr< observation_models::ObservationAncillarySimulationSettings > ancillarySettings )
+{
+    // Retrieve state and time of receiver and transmitter
+    Eigen::Vector6d transmitterState, receiverState;
+    double transmissionTime, receptionTime;
+    getTransmissionReceptionTimesAndStates( linkEndsStates,
+                                            linkEndsTimes,
+                                            currentMultiLegTransmitterIndex,
+                                            transmitterState,
+                                            receiverState,
+                                            transmissionTime,
+                                            receptionTime );
+
+    // Retrieve ppn parameter gamma.
+    double ppnParameterGamma = ppnParameterGammaFunction_( );
+
+    // Initialize correction to zero.
+    currentTotalLightTimeCorrection_ = 0.0;
+
+    double evaluationTime = TUDAT_NAN;
+    // Iterate over all gravitating bodies.
+    for( unsigned int i = 0; i < perturbingBodyStateFunctions_.size( ); i++ )
+    {
+        evaluationTime = getPerturbingBodyEvaluationTime(
+                i, transmitterState.segment( 0, 3 ), receiverState.segment( 0, 3 ), transmissionTime, receptionTime );
+        // Calculate correction due to current body and add to total.
+        currentLighTimeCorrectionComponents_.at( i ) = relativity::calculateOblatenessLightTimeCorrectionFromCentralBody(
+                perturbingBodyGravitationalParameterFunctions_.at( i )( ),
+                perturbingBodyEquatorialRadiusFunction_.at( i )( ),
+                perturbingBodySecondDegreeGravityFieldCoefficientFunction_.at( i )( ),
+                transmitterState.segment( 0, 3 ),
+                receiverState.segment( 0, 3 ),
+                perturbingBodyStateFunctions_.at( i )( evaluationTime ).segment( 0, 3 ),
+                perturbingBodyPoleVectorFunction_.at( i )( evaluationTime ),
+                ppnParameterGamma );
+        currentTotalLightTimeCorrection_ += currentLighTimeCorrectionComponents_.at( i );
+    }
+
+    return currentTotalLightTimeCorrection_;
+}
+
+//! Function to compute the partial derivative of a single body's light-time correction w.r.t. link end position
+Eigen::Matrix< double, 3, 1 >
+OblatenessLightTimeCorrectionCalculator::calculateSingleBodyLightTimeCorrectionPartialDerivativeWrtLinkEndPosition(
+        const Eigen::Vector6d& transmitterState,
+        const Eigen::Vector6d& receiverState,
+        const double transmissionTime,
+        const double receptionTime,
+        const LinkEndType linkEndAtWhichPartialIsEvaluated,
+        const unsigned int bodyIndex )
+{
+    return Eigen::Vector3d::Zero( );  // TODO: Implement partial derivative for oblateness light-time correction
+}
+
+//! Partial derivative of a single body's contribution with respect to link-end time at fixed link-end states.
+double OblatenessLightTimeCorrectionCalculator::calculateSingleBodyLightTimeCorrectionPartialDerivativeWrtLinkEndTime(
+        const Eigen::Vector6d& transmitterState,
+        const Eigen::Vector6d& receiverState,
+        const double transmissionTime,
+        const double receptionTime,
+        const LinkEndType linkEndAtWhichPartialIsEvaluated,
+        const unsigned int bodyIndex )
+{
+    return 0.0;  // TODO: Implement partial derivative for oblateness light-time correction
 }
 
 }  // namespace observation_models

@@ -54,6 +54,9 @@ void expose_light_time_corrections( py::module& m )
 Used as a filter by :func:`~tudatpy.estimation.observations_setup.observations_dependent_variables.light_time_correction_components_dependent_variable`
 to select which correction contributions are saved individually.)doc" )
             .value( "first_order_relativistic", tom::first_order_relativistic, R"doc(First-order relativistic light-time correction.)doc" )
+            .value( "relativistic_oblateness",
+                    tom::relativistic_oblateness,
+                    R"doc(Relativistic light-time correction due to the oblateness of a body.)doc" )
             .value( "function_wrapper_light_time_correction",
                     tom::function_wrapper_light_time_correction,
                     R"doc(Light-time correction evaluated by a user-supplied function.)doc" )
@@ -414,7 +417,11 @@ Examples
     print(doppler_observation_settings)
 
      )doc" );
-
+    m.def( "oblateness_relativistic_light_time_correction",
+           &tom::oblatenessRelativisticLightTimeCorrectionSettings,
+           py::arg( "perturbing_bodies" ),
+           py::arg( "compute_massive_body_at_closest_approach" ) = false,
+           R"doc()doc" );
     py::enum_< tom::TroposphericMappingModel >( m,
                                                 "TroposphericMappingModel",
                                                 R"doc(

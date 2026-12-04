@@ -8,6 +8,7 @@
  *    http://tudat.tudelft.nl/LICENSE.
  */
 
+#include "tudat/astro/gravitation/sphericalHarmonicsGravityField.h"
 #include "tudat/io/readViennaMappingFunctionData.h"
 #include "tudat/io/readSinexFile.h"
 #include "tudat/io/readIonexFile.h"
@@ -104,6 +105,83 @@ std::shared_ptr< LightTimeCorrection > createLightTimeCorrections( const std::sh
             {
                 throw std::runtime_error( "Error, correction settings type (1st order relativistic) does not coincide with data type." );
             }
+
+            break;
+        }
+        case relativistic_oblateness: {
+            // Check input consistency
+            auto oblatenessRelativisticSettings =
+                    std::dynamic_pointer_cast< OblatenessRelativisticLightTimeCorrectionSettings >( correctionSettings );
+
+            if( oblatenessRelativisticSettings == nullptr )
+            {
+                throw std::runtime_error( "Error, correction settings type (relativistic oblateness) does not coincide with data type." );
+            }
+            // Retrieve list of bodies causing light time perturbation
+            std::vector< std::string > perturbingBodies = oblatenessRelativisticSettings->getPerturbingBodies( );
+
+            std::vector< std::function< Eigen::Vector6d( const double ) > > perturbingBodyStateFunctions;
+            std::vector< std::function< double( ) > > perturbingBodyGravitationalParameterFunctions;
+            std::vector< std::function< Eigen::Vector3d( const double ) > > perturbingPoleVectorFunctions;
+            std::vector< std::function< double( ) > > perturbingSecondDegreeGravityFieldCoefficientFunctions;
+            std::vector< std::function< double( ) > > perturbingEquatorialRadiusFunctions;
+
+            // Retrieve mass and state functions for each perturbing body.
+            for( const auto& perturbingBodyName : perturbingBodies )
+            {
+                if( bodies.count( perturbingBodyName ) == 0 )
+                {
+                    throw std::runtime_error( "Error when making 1st order relativistic light time correction, could not find body " +
+                                              perturbingBodyName );
+                }
+
+                const auto perturbingBody = bodies.at( perturbingBodyName );
+
+                auto gravityField =
+                        std::dynamic_pointer_cast< gravitation::SphericalHarmonicsGravityField >( perturbingBody->getGravityFieldModel( ) );
+
+                if( gravityField == nullptr )
+                {
+                    throw std::runtime_error( "Error when making relativistic oblateness light time correction, body " +
+                                              perturbingBodyName + " does not have a spherical harmonic gravity field." );
+                }
+
+                // Set state function.
+                perturbingBodyStateFunctions.emplace_back( [ perturbingBody ]( const double time ) {
+                    return perturbingBody->getStateInBaseFrameFromEphemeris< double, double >( time );
+                } );
+
+                perturbingBodyGravitationalParameterFunctions.emplace_back(
+                        [ gravityField ]( ) { return gravityField->getGravitationalParameter( ); } );
+                perturbingSecondDegreeGravityFieldCoefficientFunctions.emplace_back( [ gravityField ]( ) {
+                    return -basic_mathematics::calculateLegendreGeodesyNormalizationFactor( 2, 0 ) *
+                            gravityField->getCosineCoefficientsReference( )( 2, 0 );
+                } );
+                perturbingEquatorialRadiusFunctions.emplace_back( [ gravityField ]( ) { return gravityField->getReferenceRadius( ); } );
+
+                std::shared_ptr< ephemerides::RotationalEphemeris > rotationModel = perturbingBody->getRotationalEphemeris( );
+                if( rotationModel == nullptr )
+                {
+                    throw std::runtime_error( "Error when making relativistic oblateness light time correction, body " +
+                                              perturbingBodyName + " has no rotation model" );
+                }
+                perturbingPoleVectorFunctions.emplace_back( [ rotationModel ]( const double time ) {
+                    return Eigen::Vector3d( rotationModel->getRotationToBaseFrame( time ) * Eigen::Vector3d::UnitZ( ) );
+                } );
+            }
+
+            std::shared_ptr< relativity::PPNParameterSet > ppnParameterSet = bodies.getSpaceTimeProperties( )->getPpnParameterSet( );
+            lightTimeCorrection = std::make_shared< OblatenessLightTimeCorrectionCalculator >(
+                    perturbingBodyStateFunctions,
+                    perturbingBodyGravitationalParameterFunctions,
+                    perturbingBodies,
+                    transmitter.bodyName_,
+                    receiver.bodyName_,
+                    perturbingPoleVectorFunctions,
+                    perturbingSecondDegreeGravityFieldCoefficientFunctions,
+                    perturbingEquatorialRadiusFunctions,
+                    [ ppnParameterSet ]( ) { return ppnParameterSet->getParameterGamma( ); },
+                    oblatenessRelativisticSettings->getComputeMassiveBodyAtClosestApproach( ) );
 
             break;
         }

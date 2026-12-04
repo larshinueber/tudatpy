@@ -67,6 +67,15 @@ Eigen::Matrix< double, 1, 3 > calculateFirstOrderCentralBodyLightTimeCorrectionG
                                                                                          const double ppnParameterGamma = 1.0,
                                                                                          const bool useBending = false );
 
+double calculateOblatenessLightTimeCorrectionFromCentralBody( const double bodyGravitationalParameter,
+                                                              const double bodyEquatorialRadius,
+                                                              const double bodySecondDegreeGravityFieldCoefficient,
+                                                              const Eigen::Vector3d& transmitterPosition,
+                                                              const Eigen::Vector3d& receiverPosition,
+                                                              const Eigen::Vector3d& centralBodyPosition,
+                                                              const Eigen::Vector3d& centralBodyPoleVector,
+                                                              const double ppnParameterGamma = 1.0 );
+
 }  // namespace relativity
 
 }  // namespace tudat

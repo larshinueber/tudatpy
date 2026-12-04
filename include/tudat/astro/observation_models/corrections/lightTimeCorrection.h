@@ -34,7 +34,8 @@ enum LightTimeCorrectionType {
     inverse_power_series_solar_corona,
     ionex_vtec_ionospheric,
     nequick2_ionospheric,
-    measured_tropospheric
+    measured_tropospheric,
+    relativistic_oblateness
 };
 
 bool requiresMultiLegIterations( const LightTimeCorrectionType& lightTimeCorrectionType );
