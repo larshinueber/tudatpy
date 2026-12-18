@@ -1640,6 +1640,8 @@ inline std::shared_ptr< EstimatableParameterSettings > inverseTidalQualityFactor
     return inverseTidalQualityFactor( body, std::vector< std::string >( { deformingBody } ) );
 }
 
+//! Estimate (Ixx + Iyy + Izz)/(3 M R^2). Requires gravity-derived rigid-body properties,
+//! degree-two spherical-harmonic gravity data, and an estimated rotational state for this body.
 inline std::shared_ptr< EstimatableParameterSettings > meanMomentOfInertia( const std::string& body )
 {
     return std::make_shared< EstimatableParameterSettings >( body, mean_moment_of_inertia );
@@ -1747,6 +1749,39 @@ inline std::shared_ptr< EstimatableParameterSettings > yarkovskyParameter( const
 inline std::shared_ptr< EstimatableParameterSettings > relativeGravitationalParameterRate( const std::string bodyName )
 {
     return std::make_shared< EstimatableParameterSettings >( bodyName, relative_gravitational_parameter_rate );
+}
+
+//! Class to define settings for estimating (a subset of) the Marsden acceleration coefficients A1, A2, A3
+class MarsdenAccelerationCoefficientsParameterSettings : public EstimatableParameterSettings
+{
+public:
+    MarsdenAccelerationCoefficientsParameterSettings( const std::string& associatedBody,
+                                                      const std::string& centralBody,
+                                                      const bool useA1,
+                                                      const bool useA2,
+                                                      const bool useA3 ):
+        EstimatableParameterSettings( associatedBody, marsden_acceleration_coefficients, centralBody ), useA1_( useA1 ), useA2_( useA2 ),
+        useA3_( useA3 )
+    {}
+
+    //! Whether the radial, transverse and normal coefficients are estimated
+    bool useA1_;
+    bool useA2_;
+    bool useA3_;
+};
+
+inline std::shared_ptr< EstimatableParameterSettings > marsdenAccelerationCoefficients( const std::string& bodyName,
+                                                                                        const std::string& centralBodyName,
+                                                                                        const bool useA1 = true,
+                                                                                        const bool useA2 = true,
+                                                                                        const bool useA3 = true )
+{
+    return std::make_shared< MarsdenAccelerationCoefficientsParameterSettings >( bodyName, centralBodyName, useA1, useA2, useA3 );
+}
+
+inline std::shared_ptr< EstimatableParameterSettings > marsdenTimeOffset( const std::string& bodyName, const std::string& centralBodyName )
+{
+    return std::make_shared< EstimatableParameterSettings >( bodyName, marsden_time_offset, centralBodyName );
 }
 
 inline std::shared_ptr< EstimatableParameterSettings > radiationPressureTargetDirectionScaling( const std::string targetName,
